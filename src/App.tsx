@@ -7,6 +7,30 @@ import { DreamTab } from '@/components/DreamTab';
 
 type Tab = 'live' | 'history' | 'tools' | 'dream';
 
+const STARTIO_APP_ID = '211953924';
+
+function isAndroidCapacitor(): boolean {
+  const cap = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+  return Boolean(cap && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'android');
+}
+
+function initStartIoAd(): void {
+  if (!isAndroidCapacitor()) return;
+  if (!STARTIO_APP_ID) return;
+
+  const startApp = (
+    window as unknown as {
+      StartAppAds?: {
+        init?: (appId: string) => void;
+        showBanner?: () => void;
+      };
+    }
+  ).StartAppAds;
+
+  startApp?.init?.(STARTIO_APP_ID);
+  startApp?.showBanner?.();
+}
+
 const TABS: Array<{ id: Tab; label: string; icon: typeof Radio }> = [
   { id: 'live', label: 'ပင်မ', icon: Radio },
   { id: 'history', label: 'မှတ်တမ်း', icon: History },
@@ -21,6 +45,10 @@ export default function App() {
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    initStartIoAd();
   }, []);
 
   return (
