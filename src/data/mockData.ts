@@ -39,8 +39,54 @@ const daysAgo = (n: number) => {
 
 export const todayISO = iso(today);
 
-// Deterministic "today" results so the Note Checker matches reliably
-export const today2DMorning: Result2D = {
+// --- 3D STORAGE (Latest at index 0 + History in localStorage) ---
+const THREE_D_STORAGE_KEY = 'mm_3d_results_v1';
+
+const default3DList: Result3D[] = [
+  { id: 't3', date: todayISO, number: '567' },
+  { id: 'd1', date: iso(daysAgo(2)), number: '123' },
+  { id: 'd2', date: iso(daysAgo(4)), number: '890' },
+  { id: 'd3', date: iso(daysAgo(6)), number: '456' },
+];
+
+export function load3DResults(): Result3D[] {
+  try {
+    const raw = localStorage.getItem(THREE_D_STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(THREE_D_STORAGE_KEY, JSON.stringify(default3DList));
+      return default3DList;
+    }
+    const parsed = JSON.parse(raw) as Result3D[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : default3DList;
+  } catch {
+    return default3DList;
+  }
+}
+
+export function saveLatest3DResult(number: string, date: string = todayISO): Result3D[] {
+  const cleanNum = number.trim().padStart(3, '0').slice(-3);
+  const current = load3DResults();
+  const next: Result3D[] = [
+    { id: `3d-${Date.now()}`, date: date.trim() || todayISO, number: cleanNum },
+    ...current,
+  ];
+  localStorage.setItem(THREE_D_STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+export let history3D: Result3D[] = load3DResults();
+export let today3D: Result3D = history3D[0];
+
+export function addAndSync3DResult(number: string, date: string = todayISO): Result3D[] {
+  history3D = saveLatest3DResult(number, date);
+  today3D = history3D[0];
+  return history3D;
+}
+
+// --- 2D LIVE FETCH + FALLBACK ---
+const LIVE_2D_CACHE_KEY = 'mm_2d_live_cache_v1';
+
+export let today2DMorning: Result2D = {
   id: 'today-m',
   date: todayISO,
   session: 'morning',
@@ -49,7 +95,7 @@ export const today2DMorning: Result2D = {
   value: '၂၄၅.၀',
 };
 
-export const today2DEvening: Result2D = {
+export let today2DEvening: Result2D = {
   id: 'today-e',
   date: todayISO,
   session: 'evening',
@@ -58,79 +104,76 @@ export const today2DEvening: Result2D = {
   value: '၂၄၆.၅',
 };
 
-export const today3D: Result3D = {
-  id: 'today-3d',
-  date: todayISO,
-  number: '567',
-};
+export let history2D: Result2D[] = [today2DEvening, today2DMorning];
 
-const morning2D: Array<[string, string, string]> = [
-  ['56', '၁၂၃', '၂၄၅.၀'],
-  ['07', '၈၇၆', '၁၂၃.၄'],
-  ['92', '၃၄၅', '၆၇၈.၉'],
-  ['45', '၆၅၄', '၃၂၁.၀'],
-  ['18', '၂၁၀', '၈၇၆.၂'],
-  ['73', '၅၆၇', '၄၃၂.၈'],
-  ['09', '၈၉၀', '၉၈၇.၆'],
-  ['64', '၄၃၂', '၂၃၄.၁'],
-  ['27', '၇၈၉', '၅၆၇.၃'],
-  ['81', '၁၀၉', '၇၈၉.၀'],
-  ['38', '၂၃၄', '၄၅၆.၇'],
-  ['50', '၆၇၈', '၈၉၀.၂'],
-  ['16', '၉၀၁', '၁၂၃.၉'],
-  ['95', '၃၂၁', '၆၅၄.၄'],
-  ['42', '၄၅၆', '၃၂၁.၇'],
-];
+export async function fetchLive2DData(apiUrl: string): Promise<{
+  morning: Result2D;
+  evening: Result2D;
+  history: Result2D[];
+  isLive: boolean;
+}> {
+  try {
+    const res = await fetch(apiUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error('Failed to fetch 2D live feed');
+    const data = await res.json();
 
-const evening2D: Array<[string, string, string]> = [
-  ['34', '၁၂၄', '၂၄၆.၅'],
-  ['88', '၉၈၇', '၁၁၁.၂'],
-  ['13', '၂၃၂', '၂၂၂.၈'],
-  ['67', '၃၄၃', '၃၃၃.၄'],
-  ['20', '၄၅၄', '၄၄၄.၀'],
-  ['59', '၅၆၅', '၅၅၅.၆'],
-  ['71', '၆၇၆', '၆၆၆.၂'],
-  ['06', '၇၈၇', '၇၇၇.၈'],
-  ['44', '၈၉၈', '၈၈၈.၃'],
-  ['29', '၉၀၉', '၉၉၉.၉'],
-  ['93', '၁၂၁', '၁၂၁.၁'],
-  ['52', '၂၃၂', '၂၃၂.၂'],
-  ['85', '၃၄၃', '၃၄၃.၃'],
-  ['10', '၄၅၄', '၄၅၄.၄'],
-  ['78', '၅၆၅', '၅၆၅.၅'],
-];
+    const m = data.morning ?? data.live ?? {};
+    const e = data.evening ?? {};
 
-function build2DHistory(): Result2D[] {
-  const rows: Result2D[] = [];
-  for (let i = 1; i <= 15; i++) {
-    const date = iso(daysAgo(i));
-    const m = morning2D[(i - 1) % morning2D.length];
-    const e = evening2D[(i - 1) % evening2D.length];
-    rows.push({ id: `m${i}`, date, session: 'morning', number: m[0], set: m[1], value: m[2] });
-    rows.push({ id: `e${i}`, date, session: 'evening', number: e[0], set: e[1], value: e[2] });
+    today2DMorning = {
+      id: 'today-m',
+      date: data.date ?? todayISO,
+      session: 'morning',
+      number: String(m.twod ?? m.child ?? m.number ?? today2DMorning.number),
+      set: String(m.set ?? today2DMorning.set),
+      value: String(m.value ?? today2DMorning.value),
+    };
+
+    today2DEvening = {
+      id: 'today-e',
+      date: data.date ?? todayISO,
+      session: 'evening',
+      number: String(e.twod ?? e.child ?? e.number ?? today2DEvening.number),
+      set: String(e.set ?? today2DEvening.set),
+      value: String(e.value ?? today2DEvening.value),
+    };
+
+    const list: Result2D[] = Array.isArray(data.history)
+      ? data.history
+      : [today2DEvening, today2DMorning];
+
+    history2D = list;
+    localStorage.setItem(
+      LIVE_2D_CACHE_KEY,
+      JSON.stringify({
+        morning: today2DMorning,
+        evening: today2DEvening,
+        history: history2D,
+      })
+    );
+
+    return { morning: today2DMorning, evening: today2DEvening, history: history2D, isLive: true };
+  } catch {
+    try {
+      const cached = localStorage.getItem(LIVE_2D_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        today2DMorning = parsed.morning ?? today2DMorning;
+        today2DEvening = parsed.evening ?? today2DEvening;
+        history2D = parsed.history ?? history2D;
+      }
+    } catch {
+      // ignore storage parse error
+    }
+    return {
+      morning: today2DMorning,
+      evening: today2DEvening,
+      history: history2D,
+      isLive: false,
+    };
   }
-  return rows;
 }
 
-export const history2D: Result2D[] = [today2DEvening, today2DMorning, ...build2DHistory()];
-
-const d3: Array<[string]> = [['567'], ['123'], ['890'], ['456'], ['234'], ['901'], ['678'], ['345'], ['789'], ['012'], ['564'], ['837'], ['219'], ['642'], ['398']];
-
-function build3DHistory(): Result3D[] {
-  // 3D draws every 2 days
-  const rows: Result3D[] = [
-    { id: 't3', date: todayISO, number: today3D.number },
-  ];
-  for (let i = 1; i <= 14; i++) {
-    const date = iso(daysAgo(i * 2));
-    rows.push({ id: `d${i}`, date, number: d3[i % d3.length][0] });
-  }
-  return rows;
-}
-
-export const history3D: Result3D[] = build3DHistory();
-
-// Frequency from the full 2D sample set (today + 15 days x 2 sessions)
 export const hotNumbers: Array<{ number: string; count: number }> = [
   { number: '56', count: 4 },
   { number: '34', count: 3 },
