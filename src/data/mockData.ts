@@ -13,6 +13,26 @@ export interface ThreeDRecord {
   number: string;
 }
 
+export interface DreamEntry {
+  id: string;
+  title: string;
+  numbers: string[];
+  keywords?: string[];
+}
+
+export const dreamEntries: DreamEntry[] = [
+  { id: 'd1', title: 'ရေကူးခြင်း / မြစ်ချောင်း', numbers: ['04', '14', '24'], keywords: ['ရေ', 'ကူး', 'မြစ်', 'ချောင်း'] },
+  { id: 'd2', title: 'မြွေကိုက်ခြင်း / မြွေ', numbers: ['05', '15', '55'], keywords: ['မြွေ', 'ကိုက်'] },
+  { id: 'd3', title: 'မီးလောင်ခြင်း / မီးတောက်', numbers: ['03', '30', '33'], keywords: ['မီး', 'လောင်', 'တောက်'] },
+  { id: 'd4', title: 'ငွေရခြင်း / ပိုက်ဆံ', numbers: ['08', '18', '88'], keywords: ['ငွေ', 'ပိုက်ဆံ', 'ရ'] },
+  { id: 'd5', title: 'သွားကျိုးခြင်း / သွား', numbers: ['02', '12', '22'], keywords: ['သွား', 'ကျိုး'] },
+  { id: 'd6', title: 'ပျံသန်းခြင်း / ငှက်', numbers: ['06', '16', '66'], keywords: ['ပျံ', 'ငှက်', 'ကောင်းကင်'] },
+  { id: 'd7', title: 'ကားမောင်းခြင်း / ယာဉ်', numbers: ['01', '11', '41'], keywords: ['ကား', 'မောင်း', 'လမ်း'] },
+  { id: 'd8', title: 'အိမ်ဆောက်ခြင်း / အိမ်', numbers: ['07', '17', '77'], keywords: ['အိမ်', 'ဆောက်'] },
+  { id: 'd9', title: 'ငါးဖမ်းခြင်း / ငါး', numbers: ['09', '19', '99'], keywords: ['ငါး', 'ဖမ်း'] },
+  { id: 'd10', title: 'ခွေးဟောင်ခြင်း / ခွေး', numbers: ['20', '25', '52'], keywords: ['ခွေး', 'ဟောင်'] },
+];
+
 export interface Live2DResponse {
   dateLabel?: string;
   live?: {
@@ -45,7 +65,13 @@ export interface Stored2DRecord {
 function isValidNumber(val?: string | null): val is string {
   if (!val) return false;
   const trimmed = String(val).trim();
-  return trimmed !== '' && trimmed !== '--' && trimmed !== '-' && trimmed !== '—' && trimmed.toLowerCase() !== 'null';
+  return (
+    trimmed !== '' &&
+    trimmed !== '--' &&
+    trimmed !== '-' &&
+    trimmed !== '—' &&
+    trimmed.toLowerCase() !== 'null'
+  );
 }
 
 function isOfficial3DDrawDate(dateStr?: string): boolean {
@@ -289,7 +315,6 @@ export async function fetchLive2D(): Promise<Live2DResponse> {
     // fallback below
   }
 
-  // API မရတဲ့အခါ သိမ်းထားတဲ့ မှတ်တမ်းထဲက ထွက်ပြီးသား data ကိုသာ ပြန်ပေးမယ်
   const stored2D = getStored2DHistory();
   const stored3D = getStored3DHistory();
 
