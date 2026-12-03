@@ -1,271 +1,177 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Radio, Power, Share2, Check, RefreshCw, Plus } from 'lucide-react';
-import { formatMyanmarDate, to12HourMyanmar } from '@/lib/myanmar';
+import { useEffect, useState } from 'react';
+import { RefreshCw, Share2 } from 'lucide-react';
 import {
-  today2DMorning,
-  today2DEvening,
-  today3D,
-  addAndSync3DResult,
-  type Result2D,
-  type Result3D,
+  fetchLive2D,
+  getStored3DHistory,
+  type Live2DResponse,
+  type ThreeDRecord,
 } from '@/data/mockData';
 
-const LIVE_2D_API = 'https://api.thaistock2d.com/live';
-
-function Live2DResultCard({ result, title }: { result: Result2D; title: string }) {
-  return (
-    <div className="rounded-2xl bg-night-800/80 border border-night-600 p-4">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-medium text-gold-400">{title}</span>
-      </div>
-      <div className="flex items-center justify-center gap-4">
-        <span className="num-display text-6xl font-extrabold text-white tabular-nums">
-          {result.number}
-        </span>
-        <div className="text-left">
-          <p className="text-xs text-gray-400">SET</p>
-          <p className="text-lg font-bold text-gold-300">{result.set}</p>
-          <p className="text-xs text-gray-400">Value</p>
-          <p className="text-lg font-bold text-gold-300">{result.value}</p>
-        </div>
-      </div>
-    </div>
-  );
+interface LiveTabProps {
+  currentTime: Date;
 }
 
-export function LiveTab({ currentTime }: { currentTime: Date }) {
-  const [shareMessage, setShareMessage] = useState('');
-  const [morning, setMorning] = useState<Result2D>(today2DMorning);
-  const [evening, setEvening] = useState<Result2D>(today2DEvening);
-  const [liveMain, setLiveMain] = useState<{ number: string; set: string; value: string }>({
-    number: today2DEvening.number,
-    set: today2DEvening.set,
-    value: today2DEvening.value,
-  });
-  const [apiConnected, setApiConnected] = useState(false);
-  const [loading2D, setLoading2D] = useState(false);
+function hasVal(v?: string | null): v is string {
+  if (!v) return false;
+  const t = String(v).trim();
+  return t !== '' && t !== '--' && t !== '-' && t !== '—';
+}
 
-  const [latest3D, setLatest3D] = useState<Result3D>(today3D);
-  const [new3DInput, setNew3DInput] = useState('');
-  const [show3DEdit, setShow3DEdit] = useState(false);
+function formatMyanmarDate(date: Date): string {
+  const days = ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'];
+  const months = [
+    'ဇန်နဝါရီ', 'ဖေဖော်ဝါရီ', 'မတ်', 'ဧပြီ', 'မေ', 'ဇွန်',
+    'ဇူလိုင်', 'သြဂုတ်', 'စက်တင်ဘာ', 'အောက်တိုဘာ', 'နိုဝင်ဘာ', 'ဒီဇင်ဘာ',
+  ];
+  return `${days[date.getDay()]}၊ ${months[date.getMonth()]} ${date.getDate()}၊ ${date.getFullYear()}`;
+}
 
-  const loadLive2D = useCallback(async () => {
-    setLoading2D(true);
+function formatMyanmarClock(date: Date): string {
+  const hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const period = hours < 12 ? 'နံနက်' : hours < 17 ? 'ညနေ' : 'ည';
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${period} ${hour12}:${minutes}`;
+}
+
+export function LiveTab({ currentTime }: LiveTabProps) {
+  const [data, setData] = useState<Live2DResponse | null>(null);
+  const [latest3D, setLatest3D] = useState<ThreeDRecord | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const loadData = async () => {
+    setLoading(true);
     try {
-      const res = await fetch(LIVE_2D_API, { cache: 'no-store' });
-      if (!res.ok) throw new Error('API failed');
-      const json = await res.json();
-
-      if (json?.live) {
-        setLiveMain({
-          number: String(json.live.twod ?? '--'),
-          set: String(json.live.set ?? '--'),
-          value: String(json.live.value ?? '--'),
-        });
-      }
-
-      if (Array.isArray(json?.result)) {
-        const mItem = json.result.find((r: { open_time?: string }) =>
-          String(r.open_time || '').startsWith('12:01')
-        );
-        const eItem = json.result.find((r: { open_time?: string }) =>
-          String(r.open_time || '').startsWith('16:30')
-        );
-
-        if (mItem) {
-          setMorning((prev) => ({
-            ...prev,
-            number: String(mItem.twod ?? prev.number),
-            set: String(mItem.set ?? prev.set),
-            value: String(mItem.value ?? prev.value),
-          }));
-        }
-        if (eItem) {
-          setEvening((prev) => ({
-            ...prev,
-            number: String(eItem.twod ?? prev.number),
-            set: String(eItem.set ?? prev.set),
-            value: String(eItem.value ?? prev.value),
-          }));
-        }
-      }
-      setApiConnected(true);
-    } catch {
-      setApiConnected(false);
+      const res = await fetchLive2D();
+      setData(res);
+      const history3D = getStored3DHistory();
+      setLatest3D(res.latestThreeD ?? history3D[0] ?? null);
     } finally {
-      setLoading2D(false);
+      setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    loadLive2D();
-    const timer = setInterval(loadLive2D, 15000);
-    return () => clearInterval(timer);
-  }, [loadLive2D]);
+    loadData();
+  }, []);
 
-  const isLive = apiConnected || currentTime.getHours() >= 9 && currentTime.getHours() < 17;
+  const liveNumber = hasVal(data?.live?.twod) ? data!.live!.twod!.trim() : '--';
+  const liveSet = hasVal(data?.live?.set) ? data!.live!.set!.trim() : '--';
+  const liveValue = hasVal(data?.live?.value) ? data!.live!.value!.trim() : '--';
 
-  const handleSave3D = () => {
-    if (!/^\d{3}$/.test(new3DInput.trim())) return;
-    const updated = addAndSync3DResult(new3DInput.trim());
-    setLatest3D(updated[0]);
-    setNew3DInput('');
-    setShow3DEdit(false);
-  };
+  const morningNumber = hasVal(data?.morning?.twod) ? data!.morning!.twod!.trim() : '--';
+  const morningSet = hasVal(data?.morning?.set) ? data!.morning!.set!.trim() : '--';
+  const morningValue = hasVal(data?.morning?.value) ? data!.morning!.value!.trim() : '--';
 
-  const buildShareText = () =>
-    `၂D / ၃D ဂဏန်းအထွက် အသေးစား
-ရက်စွဲ - ${formatMyanmarDate(currentTime)}
-၂D နံနက် (၁၂:၀၁ နာရီ) - ${morning.number} (SET ${morning.set} · Value ${morning.value})
-၂D ညနေ (၄:၃၀ နာရီ) - ${evening.number} (SET ${evening.set} · Value ${evening.value})
-၃D - ${latest3D.number}`;
+  // ညနေ 4:30 အမှန်တကယ် ထွက်ပြီးမှသာ ဂဏန်းပြမယ်၊ မထွက်သေးရင် '--' ပြမယ်
+  const eveningNumber = hasVal(data?.evening?.twod) ? data!.evening!.twod!.trim() : '--';
+  const eveningSet = hasVal(data?.evening?.set) ? data!.evening!.set!.trim() : '--';
+  const eveningValue = hasVal(data?.evening?.value) ? data!.evening!.value!.trim() : '--';
 
-  const showConfirmation = (message: string) => {
-    setShareMessage(message);
-    setTimeout(() => setShareMessage(''), 2500);
-  };
+  const threeDNumber = hasVal(latest3D?.number) ? latest3D!.number.trim() : '--';
+  const threeDDate = latest3D?.date ?? '';
 
   const handleShare = async () => {
-    const text = buildShareText();
-    const shareData = { title: '၂D ၃D ဂဏန်းအထွက်', text };
-    try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share(shareData);
-        showConfirmation('ရလဒ်ကို မျှဝေပြီးပါပြီ');
-        return;
+    const text = [
+      `၂D / ၃D ဂဏန်းအထွက် (${formatMyanmarDate(currentTime)})`,
+      `Live ၂D: ${liveNumber}`,
+      `နံနက် (၁၂:၀၁): ${morningNumber}`,
+      `ညနေ (၄:၃၀): ${eveningNumber}`,
+      `၃D နောက်ဆုံးအထွက်: ${threeDNumber}${threeDDate ? ` (${threeDDate})` : ''}`,
+    ].join('\n');
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ text });
+      } catch {
+        // user cancelled
       }
-    } catch (err) {
-      if ((err as DOMException)?.name !== 'AbortError') return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      showConfirmation('ရလဒ်ကို ကူးယူပြီးပါပြီ');
-    } catch {
-      showConfirmation('ကူးယူရန် မအောင်မြင်ပါ၊ ထပ်ကြိုးစားပါ');
     }
   };
 
   return (
-    <div className="tab-panel space-y-4 pb-4">
-      <div className="flex items-center justify-between rounded-2xl bg-night-900 border border-night-600 p-4">
+    <div className="space-y-4">
+      <div className="flex items-center justify-between rounded-2xl bg-night-900 border border-night-700 px-4 py-3">
         <div>
-          <p className="text-sm text-gray-400">{formatMyanmarDate(currentTime)}</p>
-          <p className="text-lg font-bold text-white">{to12HourMyanmar(currentTime)}</p>
+          <p className="text-xs text-gray-300">{formatMyanmarDate(currentTime)}</p>
+          <p className="text-sm font-bold text-white mt-0.5">{formatMyanmarClock(currentTime)}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={loadLive2D}
-            aria-label="Refresh 2D"
-            className="rounded-full bg-night-800 border border-night-600 p-2 text-gold-400 active:scale-95"
+            onClick={loadData}
+            aria-label="Refresh"
+            className="rounded-xl bg-night-800 p-2 text-gold-400 border border-night-700"
           >
-            <RefreshCw size={14} className={loading2D ? 'animate-spin' : ''} />
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
-          <span
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
-              isLive ? 'bg-green-500/15 text-green-400' : 'bg-gray-500/15 text-gray-400'
-            }`}
-          >
-            {isLive ? (
-              <>
-                <span className="live-dot inline-block w-2 h-2 rounded-full bg-green-400" />
-                တိုက်ရိုက်ထုတ်လွှင့်နေသည်
-              </>
-            ) : (
-              <>
-                <Power size={12} />
-                ပိတ်ထားသည်
-              </>
-            )}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/80 border border-emerald-600/40 px-3 py-1 text-xs font-semibold text-emerald-300">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            တိုက်ရိုက်ထုတ်လွှင့်နေသည်
           </span>
         </div>
       </div>
 
-      <div className="rounded-2xl bg-gradient-to-b from-night-800 to-night-900 border border-gold-500/30 p-5 shadow-lg">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-gold-400">၂D ဂဏန်းအထွက်</h2>
-          {isLive && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-green-400">
-              <Radio size={14} className="live-dot" />
-              LIVE
-            </span>
-          )}
+      <div className="rounded-2xl bg-night-900 border border-night-700 p-5 text-center">
+        <div className="flex items-center justify-between text-xs mb-2">
+          <span className="font-bold text-gray-200">၂D ဂဏန်းအထွက်</span>
+          <span className="font-semibold text-emerald-400">((o)) LIVE</span>
         </div>
-        <div className="flex flex-col items-center gap-4">
-          <span className="num-display text-[96px] leading-none font-extrabold text-white">
-            {liveMain.number}
-          </span>
-          <div className="grid grid-cols-2 gap-3 w-full">
-            <div className="rounded-xl bg-night-900/70 p-3 text-center">
-              <p className="text-xs text-gray-400 mb-1">အစု (SET)</p>
-              <p className="text-xl font-bold text-gold-300">{liveMain.set}</p>
-            </div>
-            <div className="rounded-xl bg-night-900/70 p-3 text-center">
-              <p className="text-xs text-gray-400 mb-1">တန်ဖိုး (Value)</p>
-              <p className="text-xl font-bold text-gold-300">{liveMain.value}</p>
-            </div>
+        <div className="text-6xl font-black tracking-wider text-white my-3">{liveNumber}</div>
+        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-night-800">
+          <div>
+            <p className="text-xs text-gray-400">အစု (SET)</p>
+            <p className="text-sm font-bold text-sky-300 mt-0.5">{liveSet}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-400">တန်ဖိုး (Value)</p>
+            <p className="text-sm font-bold text-amber-300 mt-0.5">{liveValue}</p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3">
-        <Live2DResultCard result={morning} title="နံနက်ပိုင်း (၁၂:၀၁ နာရီ)" />
-        <Live2DResultCard result={evening} title="ညနေပိုင်း (၄:၃၀ နာရီ)" />
+      <div className="rounded-2xl bg-night-900 border border-night-700 p-4 flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-400">နံနက်ပိုင်း (၁၂:၀၁ နာရီ)</p>
+          <p className="text-4xl font-extrabold text-white mt-1">{morningNumber}</p>
+        </div>
+        <div className="text-right text-xs space-y-1">
+          <p className="text-gray-400">SET</p>
+          <p className="font-bold text-gray-200">{morningSet}</p>
+          <p className="text-gray-400 pt-1">Value</p>
+          <p className="font-bold text-gray-200">{morningValue}</p>
+        </div>
       </div>
 
-      <div className="rounded-2xl bg-night-800/80 border border-night-600 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-gold-400">၃D နောက်ဆုံးအထွက်</h2>
-          <button
-            onClick={() => setShow3DEdit((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg bg-night-900 border border-night-600 px-2.5 py-1 text-xs text-gold-300"
-          >
-            <Plus size={14} />
-            ၃D ထည့်ရန်
-          </button>
+      <div className="rounded-2xl bg-night-900 border border-night-700 p-4 flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-400">ညနေပိုင်း (၄:၃၀ နာရီ)</p>
+          <p className="text-4xl font-extrabold text-white mt-1">{eveningNumber}</p>
         </div>
-
-        <div className="flex items-center justify-between">
-          <span className="num-display text-4xl font-extrabold text-white">{latest3D.number}</span>
-          <p className="text-sm text-gray-400">{latest3D.date}</p>
+        <div className="text-right text-xs space-y-1">
+          <p className="text-gray-400">SET</p>
+          <p className="font-bold text-gray-200">{eveningSet}</p>
+          <p className="text-gray-400 pt-1">Value</p>
+          <p className="font-bold text-gray-200">{eveningValue}</p>
         </div>
-
-        {show3DEdit && (
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={3}
-              value={new3DInput}
-              onChange={(e) => setNew3DInput(e.target.value.replace(/\D/g, ''))}
-              placeholder="ဥပမာ - 789"
-              className="flex-1 rounded-xl bg-night-900 border border-night-600 px-3 py-2 text-sm text-white outline-none focus:border-gold-400"
-            />
-            <button
-              onClick={handleSave3D}
-              className="rounded-xl bg-gold-500 px-4 py-2 text-sm font-bold text-night-950"
-            >
-              သိမ်းမည်
-            </button>
-          </div>
-        )}
       </div>
 
-      {shareMessage && (
-        <p
-          role="status"
-          className="flex items-center justify-center gap-2 rounded-xl bg-green-500/15 border border-green-500/30 py-2.5 text-sm font-semibold text-green-400"
-        >
-          <Check size={16} />
-          {shareMessage}
-        </p>
-      )}
+      {/* 3D အလိုလျောက်ပြသခြင်း (ကိုယ့်ဘာသာ ထည့်စရာမလိုဘဲ ၁ ရက် / ၁၆ ရက် ထွက်ပြီးသား မှတ်တမ်းအရ) */}
+      <div className="rounded-2xl bg-night-900 border border-night-700 p-4 flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-400">၃D နောက်ဆုံးအထွက် (၁ ရက် / ၁၆ ရက်)</p>
+          <p className="text-3xl font-extrabold text-white mt-1">{threeDNumber}</p>
+        </div>
+        <div className="text-right text-xs text-gray-400">
+          {threeDDate ? <span>{threeDDate}</span> : <span>မှတ်တမ်းမရှိသေးပါ</span>}
+        </div>
+      </div>
 
       <button
         onClick={handleShare}
-        className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gold-500 text-night-950 font-bold py-3.5 active:scale-[0.98] transition-transform"
+        className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gold-400 py-3.5 text-sm font-extrabold text-night-950"
       >
         <Share2 size={18} />
-        မျှဝေရန်
+        <span>မျှဝေရန်</span>
       </button>
     </div>
   );
