@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: 'Noto Sans Myanmar', 'Inter', system-ui, sans-serif;
+  background-color: #0c1220;
+  color: #e8edf5;
+  line-height: 1.7;
+  overflow-x: hidden;
+}
+
+/* Burmese script carries tall stacked diacritics; generous line-height prevents clipping */
+.font-myanmar {
+  line-height: 1.85;
+}
+
+.num-display {
+  font-family: 'Inter', monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.live-dot {
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+
+@keyframes tabIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tab-panel {
+  animation: tabIn 0.22s ease-out;
+}
